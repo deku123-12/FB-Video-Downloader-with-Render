@@ -1,6 +1,5 @@
 const API_BASE = "https://fb-video-downloader-with-render.onrender.com";
 
-
 const serverTelemetry = document.getElementById("serverTelemetry");
 const telemetryText = document.getElementById("telemetryText");
 const fbUrlInput = document.getElementById("fbUrlInput");
@@ -71,16 +70,25 @@ fetchBtn.addEventListener("click", async () => {
     uploaderText.textContent = data.uploader || "Facebook";
     downloadList.innerHTML = "";
 
-    const safeTitle = (data.title || "Lim3rd_FB_Video")
-      .replace(/[^a-zA-Z0-9_-]/g, "_")
-      .slice(0, 40);
+    const rawUploader = (data.uploader || "Facebook Creator").trim();
+    const cleanUploader =
+      rawUploader
+        .replace(/[\\/:*?"<>|]+/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 60) || "Facebook Creator";
 
     data.formats.forEach((fmt) => {
+      const cleanLabel = (fmt.label || "Video")
+        .replace(/[\\/:*?"<>|]+/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
       const a = document.createElement("a");
       a.className = "dl-item";
       const proxyUrl = `${API_BASE}/api/proxy-download?media_url=${encodeURIComponent(
         fmt.url
-      )}&filename=${encodeURIComponent(`${safeTitle}_${fmt.label}.mp4`)}`;
+      )}&filename=${encodeURIComponent(`${cleanUploader} - ${cleanLabel}.mp4`)}`;
       a.href = proxyUrl;
       a.innerHTML = `
         <span>${fmt.label} (.MP4)</span>

@@ -42,7 +42,8 @@ def get_fb_info(req: VideoRequest):
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
 
-        formats = []
+        with_audio = []
+        video_only = []
         seen_labels = set()
 
         for f in info.get("formats", []):
@@ -54,19 +55,24 @@ def get_fb_info(req: VideoRequest):
 
             if f_url and vcodec != "none" and ext in ("mp4", "m4v", "webm"):
                 quality = f"{height}p" if height else "Video"
-                if acodec != "none":
-                    label = f"{quality} (HD/Audio)"
-                else:
-                    label = f"{quality} (Video Stream)"
+                has_sound = acodec != "none"
+                status_tag = "With Sound" if has_sound else "Video Only"
+                label = f"{quality} ({status_tag})"
 
                 if label not in seen_labels:
                     seen_labels.add(label)
-                    formats.append({
+                    item = {
                         "format_id": f.get("format_id"),
                         "label": label,
                         "url": f_url,
                         "ext": ext if ext in ("mp4", "webm") else "mp4",
-                    })
+                    }
+                    if has_sound:
+                        with_audio.append(item)
+                    else:
+                        video_only.append(item)
+
+        formats = with_audio + video_only
 
         if not formats and info.get("url"):
             formats.append({
