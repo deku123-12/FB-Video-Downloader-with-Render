@@ -18,6 +18,15 @@ function showStatus(msg) {
   statusBox.classList.remove("hidden");
 }
 
+function cleanFilePart(text, fallback, maxLen = 60) {
+  const cleaned = (text || "")
+    .replace(/[\\/:*?"<>|]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+  return cleaned || fallback;
+}
+
 async function pingServer() {
   try {
     const res = await fetch(`${API_BASE}/`);
@@ -51,7 +60,7 @@ fetchBtn.addEventListener("click", async () => {
 
   fetchBtn.disabled = true;
   resultCard.classList.add("hidden");
-  showStatus("Extracting video streams from Render server...");
+  showStatus("Extracting video and audio streams from Render server...");
 
   try {
     const res = await fetch(`${API_BASE}/api/info`, {
@@ -70,28 +79,30 @@ fetchBtn.addEventListener("click", async () => {
     uploaderText.textContent = data.uploader || "Facebook";
     downloadList.innerHTML = "";
 
-    const rawUploader = (data.uploader || "Facebook Creator").trim();
-    const cleanUploader =
-      rawUploader
-        .replace(/[\\/:*?"<>|]+/g, "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 60) || "Facebook Creator";
+    const cleanUploader = cleanFilePart(data.uploader, "Facebook Creator", 60);
 
-    data.formats.forEach((fmt) => {
-      const cleanLabel = (fmt.label || "Video")
-        .replace(/[\\/:*?"<>|]+/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
+    (data.formats || []).forEach((fmt) => {
+      const cleanLabel = cleanFilePart(fmt.label, "Media", 60);
+      const ext = (fmt.ext || "mp4").toLowerCase();
+      const fullName = `${cleanUploader} - ${cleanLabel}.${ext}`;
 
       const a = document.createElement("a");
       a.className = "dl-item";
-      const proxyUrl = `${API_BASE}/api/proxy-download?media_url=${encodeURIComponent(
-        fmt.url
-      )}&filename=${encodeURIComponent(`${cleanUploader} - ${cleanLabel}.mp4`)}`;
-      a.href = proxyUrl;
+
+      const dlUrl =
+        fmt.merge && fmt.audio_url
+          ? `${API_BASE}/api/merge-download?video_url=${encodeURIComponent(
+              fmt.url
+            )}&audio_url=${encodeURIComponent(
+              fmt.audio_url
+            )}&filename=${encodeURIComponent(fullName)}`
+          : `${API_BASE}/api/proxy-download?media_url=${encodeURIComponent(
+              fmt.url
+            )}&filename=${encodeURIComponent(fullName)}`;
+
+      a.href = dlUrl;
       a.innerHTML = `
-        <span>${fmt.label} (.MP4)</span>
+        <span>${fmt.label} (.${ext.toUpperCase()})</span>
         <span class="dl-badge">⬇ Download</span>
       `;
       downloadList.appendChild(a);
