@@ -15,12 +15,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 class VideoRequest(BaseModel):
     url: str
+
 
 @app.get("/")
 def health_check():
     return {"status": "online", "service": "Lim3rd FB Downloader API"}
+
 
 @app.post("/api/info")
 def get_fb_info(req: VideoRequest):
@@ -40,34 +43,37 @@ def get_fb_info(req: VideoRequest):
             info = ydl.extract_info(url, download=False)
 
         formats = []
-        seen_heights = set()
+        seen_labels = set()
 
         for f in info.get("formats", []):
             vcodec = f.get("vcodec", "none")
             acodec = f.get("acodec", "none")
             height = f.get("height")
-            ext = f.get("ext")
+            ext = (f.get("ext") or "").lower()
             f_url = f.get("url")
 
-            # Kunin lang yung formats na may video at audio na (para direct MP4 download)
-            if vcodec != "none" and acodec != "none" and ext == "mp4" and f_url:
-                label = f"{height}p HD" if height and height >= 720 else (f"{height}p SD" if height else "Standard MP4")
-                if label not in seen_heights:
-                    seen_heights.add(label)
+            if f_url and vcodec != "none" and ext in ("mp4", "m4v", "webm"):
+                quality = f"{height}p" if height else "Video"
+                if acodec != "none":
+                    label = f"{quality} (HD/Audio)"
+                else:
+                    label = f"{quality} (Video Stream)"
+
+                if label not in seen_labels:
+                    seen_labels.add(label)
                     formats.append({
                         "format_id": f.get("format_id"),
                         "label": label,
                         "url": f_url,
-                        "ext": "mp4"
+                        "ext": ext if ext in ("mp4", "webm") else "mp4",
                     })
 
-        # Fallback kung hiwalay ang best video+audio stream
         if not formats and info.get("url"):
             formats.append({
                 "format_id": "best",
-                "label": "Best MP4",
+                "label": "Best Available MP4",
                 "url": info.get("url"),
-                "ext": "mp4"
+                "ext": "mp4",
             })
 
         return {
@@ -75,24 +81,25 @@ def get_fb_info(req: VideoRequest):
             "thumbnail": info.get("thumbnail") or "",
             "duration": info.get("duration") or 0,
             "uploader": info.get("uploader") or "Facebook Creator",
-            "formats": formats
+            "formats": formats,
         }
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Extraction failed: {str(e)}")
+
 
 @app.get("/api/proxy-download")
 def proxy_download(media_url: str, filename: str = "Lim3rd_FB_Video.mp4"):
     try:
         req = urllib.request.Request(
             media_url,
-            headers={"User-Agent": "Mozilla/5.0"}
+            headers={"User-Agent": "Mozilla/5.0"},
         )
         remote = urllib.request.urlopen(req)
         return StreamingResponse(
             remote,
             media_type="application/octet-stream",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Download stream error: {str(e)}")
