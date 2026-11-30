@@ -1,4 +1,5 @@
-const API_BASE = "https://your-fb-downloader-api.onrender.com";
+const API_BASE = "https://fb-video-downloader-with-render.onrender.com";
+
 
 const serverTelemetry = document.getElementById("serverTelemetry");
 const telemetryText = document.getElementById("telemetryText");
