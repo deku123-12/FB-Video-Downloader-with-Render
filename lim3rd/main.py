@@ -36,7 +36,11 @@ def cleanup_temp(tmp_dir: str):
 
 @app.get("/")
 def health_check():
-    return {"status": "online", "service": "lim3rd FB Downloader API"}
+    return {
+        "status": "online",
+        "service": "lim3rd FB Downloader API",
+        "ffmpeg": bool(get_ffmpeg_path()),
+    }
 
 
 @app.post("/api/info")
