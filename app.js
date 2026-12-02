@@ -89,20 +89,17 @@ fetchBtn.addEventListener("click", async () => {
       const a = document.createElement("a");
       a.className = "dl-item";
 
-      const dlUrl =
-        fmt.merge && fmt.audio_url
-          ? `${API_BASE}/api/merge-download?video_url=${encodeURIComponent(
-              fmt.url
-            )}&audio_url=${encodeURIComponent(
-              fmt.audio_url
-            )}&filename=${encodeURIComponent(fullName)}`
-          : `${API_BASE}/api/proxy-download?media_url=${encodeURIComponent(
-              fmt.url
-            )}&filename=${encodeURIComponent(fullName)}`;
+      const dlUrl = `${API_BASE}/api/proxy-download?media_url=${encodeURIComponent(
+        fmt.url
+      )}&filename=${encodeURIComponent(fullName)}`;
+
+      const displayLabel = fmt.label.toLowerCase().endsWith(`(${ext})`)
+        ? fmt.label
+        : `${fmt.label} (.${ext.toUpperCase()})`;
 
       a.href = dlUrl;
       a.innerHTML = `
-        <span>${fmt.label} (.${ext.toUpperCase()})</span>
+        <span>${displayLabel}</span>
         <span class="dl-badge">⬇ Download</span>
       `;
       downloadList.appendChild(a);
