@@ -1,9 +1,13 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 from pydantic import BaseModel
 import yt_dlp
 import urllib.request
+import subprocess
+import shutil
+import tempfile
+import os
 
 app = FastAPI()
 
@@ -20,9 +24,19 @@ class VideoRequest(BaseModel):
     url: str
 
 
+def get_ffmpeg_path():
+    if os.path.exists("/tmp/bin/ffmpeg") and os.access("/tmp/bin/ffmpeg", os.X_OK):
+        return "/tmp/bin/ffmpeg"
+    return shutil.which("ffmpeg")
+
+
+def cleanup_temp(tmp_dir: str):
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @app.get("/")
 def health_check():
-    return {"status": "online", "service": "Lim3rd FB Downloader API"}
+    return {"status": "online", "service": "lim3rd FB Downloader API"}
 
 
 @app.post("/api/info")
@@ -48,6 +62,20 @@ def get_fb_info(req: VideoRequest):
         video_only = []
         seen_labels = set()
 
+        best_audio_url = None
+        best_abr = -1
+        for f in raw_formats:
+            vcodec = f.get("vcodec", "none")
+            acodec = f.get("acodec", "none")
+            f_url = f.get("url")
+            if f_url and vcodec == "none" and acodec != "none":
+                abr = f.get("abr") or f.get("tbr") or 0
+                if abr >= best_abr:
+                    best_abr = abr
+                    best_audio_url = f_url
+
+        ffmpeg_bin = get_ffmpeg_path()
+
         for f in raw_formats:
             vcodec = f.get("vcodec", "none")
             acodec = f.get("acodec", "none")
@@ -60,24 +88,42 @@ def get_fb_info(req: VideoRequest):
 
             if vcodec != "none" and ext in ("mp4", "m4v", "webm"):
                 quality = f"{height}p" if height else "Video"
-                has_sound = acodec != "none"
-                status_tag = "With Sound" if has_sound else "Video Only"
-                label = f"{quality} ({status_tag})"
-
-                if label not in seen_labels:
-                    seen_labels.add(label)
-                    item = {
-                        "format_id": f.get("format_id"),
-                        "label": label,
-                        "url": f_url,
-                        "audio_url": "",
-                        "ext": ext if ext in ("mp4", "webm") else "mp4",
-                        "merge": False,
-                    }
-                    if has_sound:
-                        with_audio.append(item)
-                    else:
-                        video_only.append(item)
+                if acodec != "none":
+                    label = f"{quality} (With Sound)"
+                    if label not in seen_labels:
+                        seen_labels.add(label)
+                        with_audio.append({
+                            "format_id": f.get("format_id"),
+                            "label": label,
+                            "url": f_url,
+                            "audio_url": "",
+                            "ext": "mp4",
+                            "merge": False,
+                        })
+                elif ffmpeg_bin and best_audio_url:
+                    label = f"{quality} (With Sound)"
+                    if label not in seen_labels:
+                        seen_labels.add(label)
+                        with_audio.append({
+                            "format_id": f.get("format_id"),
+                            "label": label,
+                            "url": f_url,
+                            "audio_url": best_audio_url,
+                            "ext": "mp4",
+                            "merge": True,
+                        })
+                else:
+                    label = f"{quality} (Video Only)"
+                    if label not in seen_labels:
+                        seen_labels.add(label)
+                        video_only.append({
+                            "format_id": f.get("format_id"),
+                            "label": label,
+                            "url": f_url,
+                            "audio_url": "",
+                            "ext": "mp4",
+                            "merge": False,
+                        })
 
             elif vcodec == "none" and acodec != "none":
                 abr = f.get("abr") or f.get("tbr")
@@ -134,3 +180,63 @@ def proxy_download(media_url: str, filename: str = "Lim3rd_FB_Video.mp4"):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Download stream error: {str(e)}")
+
+
+@app.get("/api/merge-download")
+def merge_download(
+    background_tasks: BackgroundTasks,
+    video_url: str = Query(...),
+    audio_url: str = Query(...),
+    filename: str = Query("Lim3rd_FB_Merged.mp4"),
+):
+    ffmpeg_bin = get_ffmpeg_path()
+    if not ffmpeg_bin:
+        raise HTTPException(status_code=400, detail="ffmpeg binary not found on server.")
+
+    tmp_dir = tempfile.mkdtemp(prefix="fb_merge_")
+    video_in = os.path.join(tmp_dir, "video.mp4")
+    audio_in = os.path.join(tmp_dir, "audio.m4a")
+    merged_out = os.path.join(tmp_dir, "merged.mp4")
+
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+
+        with urllib.request.urlopen(urllib.request.Request(video_url, headers=headers)) as resp, open(video_in, "wb") as out:
+            shutil.copyfileobj(resp, out)
+
+        with urllib.request.urlopen(urllib.request.Request(audio_url, headers=headers)) as resp, open(audio_in, "wb") as out:
+            shutil.copyfileobj(resp, out)
+
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-i",
+            video_in,
+            "-i",
+            audio_in,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            merged_out,
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        background_tasks.add_task(cleanup_temp, tmp_dir)
+
+        return FileResponse(
+            merged_out,
+            media_type="video/mp4",
+            filename=filename,
+        )
+    except Exception as e:
+        cleanup_temp(tmp_dir)
+        raise HTTPException(status_code=500, detail=f"Merge failed: {str(e)}")
