@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lim3rd FB Downloader — Reels & Video</title>
+  <title>Lim3rd FB Downloader — Reels &amp; Video</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -14,7 +14,10 @@
     <header class="topbar">
       <div class="brand">
         <span class="badge-icon">f</span>
-        <span>Lim3rd FB Downloader</span>
+        <div class="brand-text">
+          <span class="brand-name">Lim3rd FB Downloader</span>
+          <span class="brand-sub">MP4 &bull; M4A &bull; Auto-Merge</span>
+        </div>
       </div>
       <div id="serverTelemetry" class="telemetry checking">
         <span class="dot"></span>
@@ -23,8 +26,10 @@
     </header>
 
     <section class="glass-card">
-      <h1>Facebook Video &amp; Reels</h1>
-      <p class="subtitle">Paste a public Facebook video, Watch, or Reels link to fetch clean MP4 downloads.</p>
+      <div class="hero-copy">
+        <h1>Facebook Video &amp; Reels</h1>
+        <p class="subtitle">Paste a public Facebook video, Watch, or Reels link to fetch clean downloads with audio.</p>
+      </div>
 
       <div class="input-group">
         <input
@@ -33,7 +38,9 @@
           placeholder="https://www.facebook.com/reel/..."
           autocomplete="off"
         />
-        <button id="pasteBtn" type="button" class="paste-btn">Paste</button>
+        <button id="clearBtn" type="button" class="ghost-chip hidden" title="Clear link">Clear</button>
+        <button id="copyBtn" type="button" class="ghost-chip hidden" title="Copy link">Copy</button>
+        <button id="pasteBtn" type="button" class="action-chip">Paste</button>
       </div>
 
       <button id="fetchBtn" type="button" class="primary-btn">
@@ -48,11 +55,23 @@
         <img id="thumbImg" src="" alt="Thumbnail" />
         <div class="media-meta">
           <h2 id="videoTitle">Facebook Video</h2>
-          <p id="uploaderText" class="uploader">Creator</p>
+          <div class="meta-subrow">
+            <span id="uploaderText">Creator</span>
+            <span id="durationBadge" class="duration-pill hidden">00:00</span>
+          </div>
         </div>
       </div>
 
+      <div class="section-label">Available Downloads</div>
       <div id="downloadList" class="download-list"></div>
+    </section>
+
+    <section id="historyCard" class="glass-card history-card hidden">
+      <div class="history-header">
+        <span class="section-label">Recent Fetches</span>
+        <button id="clearHistoryBtn" type="button" class="link-btn">Clear all</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
     </section>
   </main>
 

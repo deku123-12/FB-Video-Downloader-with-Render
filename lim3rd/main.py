@@ -34,6 +34,14 @@ def cleanup_temp(tmp_dir: str):
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def get_fmt_size(fmt: dict) -> int:
+    val = fmt.get("filesize") or fmt.get("filesize_approx") or 0
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return 0
+
+
 @app.get("/")
 def health_check():
     return {
@@ -67,6 +75,7 @@ def get_fb_info(req: VideoRequest):
         seen_labels = set()
 
         best_audio_url = None
+        best_audio_size = 0
         best_abr = -1
         for f in raw_formats:
             vcodec = f.get("vcodec", "none")
@@ -77,6 +86,7 @@ def get_fb_info(req: VideoRequest):
                 if abr >= best_abr:
                     best_abr = abr
                     best_audio_url = f_url
+                    best_audio_size = get_fmt_size(f)
 
         ffmpeg_bin = get_ffmpeg_path()
 
@@ -86,6 +96,7 @@ def get_fb_info(req: VideoRequest):
             height = f.get("height")
             ext = (f.get("ext") or "").lower()
             f_url = f.get("url")
+            f_size = get_fmt_size(f)
 
             if not f_url:
                 continue
@@ -103,11 +114,13 @@ def get_fb_info(req: VideoRequest):
                             "audio_url": "",
                             "ext": "mp4",
                             "merge": False,
+                            "filesize": f_size,
                         })
                 elif ffmpeg_bin and best_audio_url:
                     label = f"{quality} (With Sound)"
                     if label not in seen_labels:
                         seen_labels.add(label)
+                        est_merged_size = (f_size + best_audio_size) if (f_size and best_audio_size) else f_size
                         with_audio.append({
                             "format_id": f.get("format_id"),
                             "label": label,
@@ -115,6 +128,7 @@ def get_fb_info(req: VideoRequest):
                             "audio_url": best_audio_url,
                             "ext": "mp4",
                             "merge": True,
+                            "filesize": est_merged_size,
                         })
                 else:
                     label = f"{quality} (Video Only)"
@@ -127,6 +141,7 @@ def get_fb_info(req: VideoRequest):
                             "audio_url": "",
                             "ext": "mp4",
                             "merge": False,
+                            "filesize": f_size,
                         })
 
             elif vcodec == "none" and acodec != "none":
@@ -143,6 +158,7 @@ def get_fb_info(req: VideoRequest):
                         "audio_url": "",
                         "ext": audio_ext,
                         "merge": False,
+                        "filesize": f_size,
                     })
 
         formats = with_audio + audio_only + video_only
@@ -155,6 +171,7 @@ def get_fb_info(req: VideoRequest):
                 "audio_url": "",
                 "ext": "mp4",
                 "merge": False,
+                "filesize": get_fmt_size(info),
             })
 
         return {
