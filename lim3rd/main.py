@@ -177,10 +177,15 @@ def proxy_download(media_url: str, filename: str = "Lim3rd_FB_Video.mp4"):
             headers={"User-Agent": "Mozilla/5.0"},
         )
         remote = urllib.request.urlopen(req)
+        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        content_len = remote.headers.get("Content-Length")
+        if content_len:
+            headers["Content-Length"] = content_len
+
         return StreamingResponse(
             remote,
             media_type="application/octet-stream",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=headers,
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Download stream error: {str(e)}")
@@ -203,12 +208,12 @@ def merge_download(
     merged_out = os.path.join(tmp_dir, "merged.mp4")
 
     try:
-        headers = {"User-Agent": "Mozilla/5.0"}
+        req_headers = {"User-Agent": "Mozilla/5.0"}
 
-        with urllib.request.urlopen(urllib.request.Request(video_url, headers=headers)) as resp, open(video_in, "wb") as out:
+        with urllib.request.urlopen(urllib.request.Request(video_url, headers=req_headers)) as resp, open(video_in, "wb") as out:
             shutil.copyfileobj(resp, out)
 
-        with urllib.request.urlopen(urllib.request.Request(audio_url, headers=headers)) as resp, open(audio_in, "wb") as out:
+        with urllib.request.urlopen(urllib.request.Request(audio_url, headers=req_headers)) as resp, open(audio_in, "wb") as out:
             shutil.copyfileobj(resp, out)
 
         cmd = [
@@ -234,12 +239,14 @@ def merge_download(
         ]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+        file_size = os.path.getsize(merged_out)
         background_tasks.add_task(cleanup_temp, tmp_dir)
 
         return FileResponse(
             merged_out,
             media_type="video/mp4",
             filename=filename,
+            headers={"Content-Length": str(file_size)},
         )
     except Exception as e:
         cleanup_temp(tmp_dir)
